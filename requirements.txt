@@ -1,0 +1,10 @@
+# Installer avec : pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cu128
+# Versions CUDA fixees : sans cela, pip peut remplacer torch par une version CPU.
+torch==2.11.0
+torchvision==0.26.0
+pillow
+timm>=1.0
+numpy
+scikit-learn
+jpeglib
+matplotlib

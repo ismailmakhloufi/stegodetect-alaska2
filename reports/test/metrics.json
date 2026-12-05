@@ -1,0 +1,86 @@
+{
+  "checkpoint": "runs/effnet-b2-40k/best.pt",
+  "csv": "splits/dataset-20k/test/images.csv",
+  "tta": 8,
+  "images": 12000,
+  "threshold_from_validation": 0.7555624842643738,
+  "four_class": {
+    "accuracy": 0.5674166666666667,
+    "f1_macro": 0.5517685059472717,
+    "f1_weighted": 0.5517685059472717,
+    "per_class": {
+      "Cover": {
+        "precision": 0.4111592632719393,
+        "recall": 0.506,
+        "f1-score": 0.4536760310818888
+      },
+      "JMiPOD": {
+        "precision": 0.655578451574919,
+        "recall": 0.7423333333333333,
+        "f1-score": 0.6962638736907926
+      },
+      "JUNIWARD": {
+        "precision": 0.4358974358974359,
+        "recall": 0.238,
+        "f1-score": 0.3078913324708926
+      },
+      "UERD": {
+        "precision": 0.717995722578674,
+        "recall": 0.7833333333333333,
+        "f1-score": 0.7492427865455125
+      }
+    },
+    "confusion_rows_true_columns_predicted": [
+      [
+        1518,
+        470,
+        630,
+        382
+      ],
+      [
+        481,
+        2227,
+        118,
+        174
+      ],
+      [
+        1347,
+        572,
+        714,
+        367
+      ],
+      [
+        346,
+        128,
+        176,
+        2350
+      ]
+    ]
+  },
+  "binary_cover_vs_stego": {
+    "auc": 0.7614276481481482,
+    "weighted_auc_kaggle": 0.8291721560846561,
+    "accuracy": 0.60075,
+    "balanced_accuracy": 0.6982777777777778,
+    "precision_stego": 0.934007011755001,
+    "recall_stego": 0.5032222222222222,
+    "f1_stego": 0.654054444364214,
+    "f1_macro": 0.5910406198769154,
+    "recall_cover": 0.8933333333333333,
+    "confusion_rows_true_columns_predicted": [
+      [
+        2680,
+        320
+      ],
+      [
+        4471,
+        4529
+      ]
+    ]
+  },
+  "auc_cover_vs_each_method": {
+    "JMiPOD": 0.8740191111111112,
+    "JUNIWARD": 0.5189716111111111,
+    "UERD": 0.8912922222222223
+  }
+}

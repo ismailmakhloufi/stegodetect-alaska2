@@ -1,0 +1,91 @@
+{
+  "created_utc": "2026-11-27T13:25:33.389849+00:00",
+  "data_dir": "data",
+  "max_images_per_class": 100,
+  "grouping": {
+    "unique_filenames": 75000,
+    "complete_groups": 75000,
+    "incomplete_groups": 0,
+    "missing_by_class": {
+      "Cover": {
+        "count": 0,
+        "examples": []
+      },
+      "JMiPOD": {
+        "count": 0,
+        "examples": []
+      },
+      "JUNIWARD": {
+        "count": 0,
+        "examples": []
+      },
+      "UERD": {
+        "count": 0,
+        "examples": []
+      }
+    },
+    "note": "Matching filenames are treated as candidate source groups; provenance is not independently verified."
+  },
+  "classes": {
+    "Cover": {
+      "image_files": 75000,
+      "inspected": 100,
+      "failed": 0,
+      "failures": [],
+      "dimensions": {
+        "512x512": 100
+      },
+      "modes": {
+        "RGB": 100
+      },
+      "formats": {
+        "JPEG": 100
+      }
+    },
+    "JMiPOD": {
+      "image_files": 75000,
+      "inspected": 100,
+      "failed": 0,
+      "failures": [],
+      "dimensions": {
+        "512x512": 100
+      },
+      "modes": {
+        "RGB": 100
+      },
+      "formats": {
+        "JPEG": 100
+      }
+    },
+    "JUNIWARD": {
+      "image_files": 75000,
+      "inspected": 100,
+      "failed": 0,
+      "failures": [],
+      "dimensions": {
+        "512x512": 100
+      },
+      "modes": {
+        "RGB": 100
+      },
+      "formats": {
+        "JPEG": 100
+      }
+    },
+    "UERD": {
+      "image_files": 75000,
+      "inspected": 100,
+      "failed": 0,
+      "failures": [],
+      "dimensions": {
+        "512x512": 100
+      },
+      "modes": {
+        "RGB": 100
+      },
+      "formats": {
+        "JPEG": 100
+      }
+    }
+  }
+}

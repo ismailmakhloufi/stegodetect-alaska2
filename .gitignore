@@ -1,0 +1,33 @@
+# Environnement Python
+.venv/
+__pycache__/
+*.pyc
+
+# Donnees ALASKA2 (a telecharger depuis Kaggle, ~30 Go)
+data/
+
+# Entrainements : checkpoints et logs (trop volumineux)
+runs/
+*.pt
+*.log
+
+# Probabilites intermediaires (regenerables avec evaluate_full.py)
+*.npy
+
+# Fichiers de compilation LaTeX
+*.aux
+*.out
+*.toc
+*.synctex.gz
+*.fls
+*.fdb_latexmk
+
+# Systeme / editeur
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Ancien code (phase SRNet), garde en local seulement
+archive/

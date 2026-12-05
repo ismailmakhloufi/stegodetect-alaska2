@@ -1,0 +1,18 @@
+{
+  "source": "data",
+  "seed": 42,
+  "selected_groups": 20000,
+  "groups": {
+    "train": 14000,
+    "validation": 3000,
+    "test": 3000
+  },
+  "classes": [
+    "Cover",
+    "JMiPOD",
+    "JUNIWARD",
+    "UERD"
+  ],
+  "sampling": "random sample from all original filename groups",
+  "note": "Matching filenames are assumed to share a source; originals are not deleted."
+}

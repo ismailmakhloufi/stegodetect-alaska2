@@ -1,0 +1,62 @@
+{
+  "checkpoints": [
+    "runs/effnet-b2-40k/best.pt"
+  ],
+  "csv": "splits/dataset-20k/validation/images.csv",
+  "tta": 1,
+  "images": 12000,
+  "accuracy_4class": 0.5565,
+  "per_class_recall_4class": {
+    "Cover": 0.5056666666666667,
+    "JMiPOD": 0.707,
+    "JUNIWARD": 0.256,
+    "UERD": 0.7573333333333333
+  },
+  "confusion_rows_true_columns_predicted": [
+    [
+      1517,
+      469,
+      671,
+      343
+    ],
+    [
+      553,
+      2121,
+      160,
+      166
+    ],
+    [
+      1363,
+      540,
+      768,
+      329
+    ],
+    [
+      377,
+      134,
+      217,
+      2272
+    ]
+  ],
+  "auc": 0.7522257592592594,
+  "weighted_auc_kaggle": 0.8222239814814816,
+  "cover_vs_each_method_auc": {
+    "JMiPOD": 0.8579431666666666,
+    "JUNIWARD": 0.5158604999999999,
+    "UERD": 0.8828736111111111
+  },
+  "binary_threshold_0.5": {
+    "threshold": 0.5,
+    "accuracy_unbalanced_1cover_3stego": 0.7528333333333334,
+    "balanced_accuracy": 0.52,
+    "recall_stego": 0.9856666666666667,
+    "recall_cover": 0.05433333333333333
+  },
+  "binary_threshold_optimal_here": {
+    "threshold": 0.7569738030433655,
+    "accuracy_unbalanced_1cover_3stego": 0.589,
+    "balanced_accuracy": 0.6915555555555555,
+    "recall_stego": 0.48644444444444446,
+    "recall_cover": 0.8966666666666666
+  }
+}

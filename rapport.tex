@@ -1,0 +1,537 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+
+\graphicspath{{reports/}{reports/test/}}
+
+\title{Détection de stéganographie dans des images JPEG\\
+\large Jeu de données ALASKA2 -- de SRNet à EfficientNet}
+\author{}
+\date{Décembre 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Ce rapport décrit la construction d'un détecteur de messages cachés dans des images JPEG
+sur le jeu de données ALASKA2. Après l'échec d'un SRNet entraîné de zéro, nous avons adopté
+un EfficientNet préentraîné sur ImageNet, puis mené une série d'expériences contrôlées
+(décodage sans arrondi, pleine résolution, quantité de données, lots appariés, taille du
+modèle, moyenne sur 8 orientations). Le modèle final, un EfficientNet-B2, atteint sur un
+jeu de test interne de 12\,000 images une AUC pondérée ALASKA2 de \textbf{0,829}, une AUC
+de \textbf{0,761}, une accuracy binaire équilibrée de \textbf{0,698} et une accuracy à quatre
+classes de \textbf{0,567}. Les algorithmes UERD et JMiPOD sont bien détectés
+(AUC 0,89 et 0,87) ; J-UNIWARD reste indétectable (AUC 0,52) et constitue la principale limite.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+%=====================================================================
+\section{Introduction}
+%=====================================================================
+
+La stéganographie consiste à dissimuler un message dans un support anodin, ici une image JPEG.
+La stéganalyse cherche à détecter la présence d'un tel message. Les algorithmes modernes
+modifient d'une unité ($\pm 1$) un petit nombre de coefficients DCT, dans les zones où ces
+changements sont les plus difficiles à percevoir : le signal à détecter est donc extrêmement
+faible par rapport au contenu de l'image.
+
+\paragraph{Objectif.} Construire un classifieur qui, pour chaque image, indique si elle est
+originale (\emph{Cover}) ou si elle contient un message, et le cas échéant quel algorithme a
+été utilisé (JMiPOD, J-UNIWARD ou UERD).
+
+%=====================================================================
+\section{Données et protocole}
+%=====================================================================
+
+\subsection{Le jeu de données ALASKA2}
+
+Les données proviennent de la compétition Kaggle \emph{ALASKA2 Image Steganalysis}.
+
+\begin{itemize}[nosep]
+  \item 75\,000 images originales (\texttt{Cover}) de $512\times512$ pixels ;
+  \item pour chacune, trois versions contenant un message, produites par JMiPOD, J-UNIWARD et UERD ;
+  \item 5\,000 images de test Kaggle (\texttt{Test}) dont les étiquettes ne sont pas publiques ;
+  \item trois facteurs de qualité JPEG, environ un tiers chacun : 75, 90 et 95.
+\end{itemize}
+
+Les quatre fichiers portant le même nom forment un \emph{groupe} : la même photographie,
+sans message et avec chacun des trois algorithmes. Un audit complet a vérifié le décodage des
+300\,000 images et la correspondance des noms entre les quatre classes.
+
+\paragraph{Ampleur des modifications.} Sur 150 groupes de validation, nous avons compté les
+coefficients DCT modifiés par rapport à l'image originale (tableau~\ref{tab:modifs}). Toutes
+les modifications valent exactement $\pm1$. J-UNIWARD modifie autant de coefficients qu'UERD ;
+sa difficulté vient de l'emplacement des modifications (zones très texturées), pas de leur nombre.
+
+\begin{table}[H]
+\centering
+\caption{Nombre moyen de coefficients DCT modifiés par image, selon la qualité JPEG.}
+\label{tab:modifs}
+\begin{tabular}{lrrr}
+\toprule
+Algorithme & QF 75 & QF 90 & QF 95 \\
+\midrule
+JMiPOD    & 9\,079 & 20\,928 & 19\,913 \\
+J-UNIWARD & 2\,572 & 11\,790 & 17\,488 \\
+UERD      & 3\,023 & 11\,291 & 16\,574 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Découpage}
+
+Le découpage se fait \emph{par groupe} : les quatre versions d'une même photographie sont
+toujours dans le même ensemble, pour éviter toute fuite d'information.
+
+\begin{itemize}[nosep]
+  \item \textbf{Découpage principal} (\texttt{splits/dataset-20k}) : 20\,000 groupes tirés au hasard
+        (graine 42), répartis en 14\,000 groupes d'entraînement (56\,000 images),
+        3\,000 de validation (12\,000 images) et 3\,000 de test (12\,000 images).
+  \item \textbf{Entraînement étendu} (\texttt{splits/train-40k}) : les 14\,000 groupes d'entraînement
+        plus 26\,000 groupes jamais utilisés, soit 40\,000 groupes (160\,000 images).
+        La validation et le test sont inchangés ; l'absence de recouvrement a été vérifiée.
+\end{itemize}
+
+La validation a servi à toutes les décisions (choix du modèle, de l'époque, du seuil, de la
+moyenne sur 8 orientations). Le test interne n'a été utilisé qu'\textbf{une seule fois}, à la fin.
+
+\subsection{Métriques}
+
+Le modèle produit quatre probabilités. Pour la tâche binaire, le score d'une image est
+$s = 1 - P(\text{Cover})$, la probabilité qu'elle contienne un message.
+
+\begin{itemize}
+  \item \textbf{Accuracy à 4 classes} : part des images dont la classe la plus probable est la bonne
+        (hasard : 0,25).
+  \item \textbf{AUC} : aire sous la courbe ROC binaire, indépendante du seuil (hasard : 0,5).
+  \item \textbf{AUC pondérée ALASKA2} (métrique officielle de la compétition) : l'aire sous la
+        courbe ROC est découpée selon le taux de vrais positifs ; la bande $[0;\,0{,}4]$ compte
+        double et la bande $[0{,}4;\,1]$ compte simple :
+        \[
+          \text{AUC}_\text{pond} = \frac{2\,A_{[0;\,0,4]} + A_{[0,4;\,1]}}{2\times0{,}4 + 0{,}6}.
+        \]
+        Avec ce calcul, un classifieur au hasard obtient environ \textbf{0,59} et non 0,5.
+  \item \textbf{Accuracy binaire équilibrée} : moyenne des taux de bonnes réponses sur les images
+        originales et sur les images avec message. Elle est indispensable car le jeu contient trois
+        images avec message pour une originale : répondre « message » à toutes les images donnerait
+        déjà une accuracy non équilibrée de 0,75.
+  \item \textbf{Precision, recall et F1}, par classe et pour la tâche binaire.
+\end{itemize}
+
+%=====================================================================
+\section{Première approche : SRNet}
+%=====================================================================
+
+SRNet (Boroumand et al., 2019) est un réseau conçu spécifiquement pour la stéganalyse :
+ses premières couches ne réduisent pas la résolution, afin de préserver le bruit très faible
+laissé par le message. Nous l'avons adapté à trois canaux RGB et quatre classes, et entraîné de zéro.
+
+\begin{table}[H]
+\centering
+\caption{Essais avec SRNet (validation).}
+\label{tab:srnet}
+\begin{tabular}{p{3.2cm}p{6.2cm}p{5.2cm}}
+\toprule
+Version & Réglages & Résultat \\
+\midrule
+SRNet v1 & Adam, lots de 2, RGB & Prédit toujours la même classe : accuracy 25\,\% (hasard) \\
+SRNet v2 & Adamax ($10^{-3}$), initialisation de He, chaque lot = les 4 versions d'une seule image dans un ordre fixe &
+85\,\% d'accuracy en entraînement, \textbf{environ 31\,\%} en validation, perte de validation entre 113 et 190 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Diagnostic de l'échec de SRNet v2.} En mode entraînement, BatchNorm normalise chaque
+image avec la moyenne et la variance du lot. Comme chaque lot contenait les quatre versions d'une
+même photographie, retirer la moyenne du lot revenait à retirer le contenu de la photo et à faire
+apparaître directement la différence entre versions : le réseau comparait les images entre elles.
+Cette comparaison est impossible en validation, où chaque image est normalisée par des statistiques
+fixes. Recalculer les statistiques de BatchNorm sur des lots mélangés a fait baisser la perte de
+validation (de 128 à 59) mais l'accuracy n'est passée que de 30,5\,\% à 33\,\%.
+
+%=====================================================================
+\section{EfficientNet préentraîné}
+%=====================================================================
+
+\subsection{Choix du modèle}
+
+Lors de la compétition ALASKA2, la plupart des meilleures solutions reposaient sur des
+EfficientNet préentraînés sur ImageNet et réentraînés pour la stéganalyse. Les travaux de
+l'équipe de J.~Fridrich ont montré que ces réseaux dépassent nettement les architectures conçues
+spécialement pour la tâche, comme SRNet.
+
+\subsection{Configuration de base}
+
+\begin{itemize}[nosep]
+  \item EfficientNet-B0 de la bibliothèque \texttt{timm}, préentraîné sur ImageNet, dernière
+        couche remplacée par 4 sorties ;
+  \item images entières de $512\times512$, sans redimensionnement (qui détruirait le message),
+        normalisation ImageNet ;
+  \item lots de 12 images \textbf{tirées au hasard} parmi des photographies différentes, pour éviter
+        le problème de BatchNorm rencontré avec SRNet ;
+  \item augmentation par rotations de $90^\circ$ et retournements, qui ne détruisent pas le message ;
+  \item AdamW (taux $5\times10^{-4}$, \emph{weight decay} $10^{-2}$), montée linéaire sur 500 lots
+        puis décroissance en cosinus ; précision mixte bfloat16 ;
+  \item choix du meilleur modèle selon l'AUC pondérée de validation ;
+  \item matériel : une carte NVIDIA GeForce RTX 3050 Laptop (6~Go).
+\end{itemize}
+
+\subsection{Premier résultat et diagnostic}
+
+Après 10 époques, ce premier modèle atteint une AUC pondérée de \textbf{0,807} : c'est le premier
+modèle qui fonctionne réellement. Les accuracy d'entraînement et de validation restent proches
+(environ 53\,\%) : le modèle n'apprend pas par cœur, il manque plutôt de capacité.
+
+L'analyse par algorithme et par qualité JPEG (tableau~\ref{tab:diag}) révèle le problème
+central : \textbf{J-UNIWARD n'est pas détecté du tout}, quelle que soit la qualité, et JMiPOD
+n'est plus détecté en qualité 95.
+
+\begin{table}[H]
+\centering
+\caption{AUC « Cover contre chaque algorithme » du premier EfficientNet-B0 (validation).}
+\label{tab:diag}
+\begin{tabular}{lcccc}
+\toprule
+Algorithme & QF 75 & QF 90 & QF 95 & Toutes qualités \\
+\midrule
+UERD      & 0,90 & 0,89 & 0,89 & 0,88 \\
+JMiPOD    & 0,96 & 0,83 & 0,54 & 0,81 \\
+J-UNIWARD & 0,51 & 0,51 & 0,51 & 0,51 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%=====================================================================
+\section{Expériences d'amélioration}
+%=====================================================================
+
+Chaque expérience ne modifie qu'un seul élément par rapport à la précédente, afin d'attribuer
+le gain ou la perte à cette seule modification. Toutes sont mesurées sur la même validation de
+12\,000 images.
+
+\subsection{Décodage DCT sans arrondi}
+
+\paragraph{Hypothèse.} Pillow décode le JPEG en pixels RGB entiers : l'arrondi ajoute un bruit
+du même ordre que les modifications de J-UNIWARD. Sur une image, entre la version originale et la
+version J-UNIWARD, 20\,\% des pixels diffèrent après décodage par Pillow contre 50\,\% avec un
+décodage sans arrondi : l'arrondi efface donc une grande partie des modifications.
+
+\paragraph{Méthode.} Les coefficients DCT sont lus avec la bibliothèque \texttt{jpeglib},
+déquantifiés, puis transformés par DCT inverse en virgule flottante. La conversion YCbCr vers RGB
+se fait également sans arrondi ni écrêtage. La méthode s'inspire de la solution primée de l'équipe
+\emph{ABBA McCandless} (dépôt BloodAxe/Kaggle-2020-Alaska2, licence MIT). L'écart moyen avec Pillow
+est de 0,46 sur 255, ce qui correspond bien à l'arrondi.
+
+\paragraph{Résultat.} AUC pondérée de 0,809 contre 0,807 : aucun gain significatif, J-UNIWARD reste à 0,505.
+L'hypothèse est réfutée, mais ce décodage a été conservé car il ne coûte presque rien.
+
+\subsection{Première couche sans réduction de résolution}
+
+\paragraph{Hypothèse.} La première convolution d'EfficientNet divise la résolution par deux
+(\emph{stride} 2). Les modifications de J-UNIWARD, qui touchent des détails de 1 à 2 pixels,
+pourraient être perdues dès l'entrée. Supprimer cette réduction est le principal gain rapporté
+par l'équipe de J.~Fridrich.
+
+\paragraph{Contrainte matérielle.} Le coût en mémoire et en calcul est multiplié par quatre
+(tableau~\ref{tab:memoire}) : il faut des lots de 4 images et un taux d'apprentissage de
+$2\times10^{-4}$.
+
+\begin{table}[H]
+\centering
+\caption{Mémoire et vitesse mesurées pour EfficientNet-B0 sur la carte de 6~Go.}
+\label{tab:memoire}
+\begin{tabular}{lcc}
+\toprule
+Configuration & Mémoire & Vitesse \\
+\midrule
+Réduction $\times2$, lots de 12   & 2,9 Go & 72 images/s \\
+Sans réduction, lots de 4          & 3,8 Go & 18 images/s \\
+Sans réduction, lots de 6          & 5,7 Go & 17 images/s \\
+Sans réduction, lots de 8          & mémoire insuffisante & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Résultat (essai de 3 époques).} Le modèle apprend beaucoup plus vite (0,807 en
+3 époques au lieu de 10) et progresse sur JMiPOD en qualité 90 (de 0,84 à 0,87), mais J-UNIWARD
+ne monte qu'à 0,518. Le critère fixé à l'avance (J-UNIWARD $>0{,}55$) n'étant pas atteint,
+la version longue de cette expérience n'a pas été lancée.
+
+\subsection{Plus de données}
+
+Passer de 14\,000 à 40\,000 groupes d'entraînement, pendant 4 époques, porte l'AUC pondérée
+à \textbf{0,812}. Le gain est réel mais modeste, et J-UNIWARD reste à 0,506.
+
+\subsection{Lots en paires : un échec instructif}
+
+\paragraph{Hypothèse.} Composer chaque lot de 3 groupes complets (les 4 versions de 3 photographies,
+même augmentation pour les 4 versions, positions mélangées) devait aider le réseau à isoler la
+différence due au message.
+
+\paragraph{Résultat.} L'expérience a été arrêtée après 3 époques : accuracy d'entraînement de
+87\,\%, mais en validation une perte de 48,5, une accuracy de 28,8\,\% et une AUC pondérée de
+\textbf{0,13}, très en dessous du hasard (scores inversés). C'est le même mécanisme que pour
+SRNet v2 : la moyenne du lot, calculée par BatchNorm, contient le contenu des trois photographies
+et permet au réseau de comparer les versions entre elles. Mélanger les positions dans le lot ne
+suffit pas à empêcher cette triche.
+
+\subsection{Modèle plus grand : EfficientNet-B2}
+
+Puisque le modèle plafonnait sans apprendre par cœur, nous avons augmenté sa capacité.
+EfficientNet-B2 (4,3~Go de mémoire avec des lots de 12), entraîné sur 40\,000 groupes pendant
+4 époques avec les mêmes réglages, atteint \textbf{0,822} : c'est le gain le plus important des
+expériences d'amélioration (+0,010).
+
+\subsection{Combinaison de modèles et moyenne sur 8 orientations}
+
+\begin{itemize}
+  \item \textbf{Combinaison} : moyenner les probabilités de plusieurs B0 porte l'AUC pondérée de
+        0,812 à 0,818. En revanche, combiner B2 avec les B0 n'apporte plus rien (0,8225 contre
+        0,8222) : nous avons donc conservé B2 seul.
+  \item \textbf{Moyenne sur 8 orientations} : chaque image est prédite sous ses 4 rotations, avec
+        et sans retournement, et les 8 probabilités sont moyennées. L'AUC pondérée de B2 passe
+        de 0,822 à \textbf{0,826}.
+\end{itemize}
+
+\subsection{Récapitulatif}
+
+\begin{table}[H]
+\centering
+\caption{Récapitulatif des expériences (validation, 12\,000 images). Acc.~éq. : accuracy binaire
+équilibrée au meilleur seuil. J-UNI : AUC Cover contre J-UNIWARD.}
+\label{tab:recap}
+\small
+\begin{tabular}{lccccc}
+\toprule
+Modèle & AUC pond. & AUC & Acc.~4 cl. & Acc.~éq. & J-UNI \\
+\midrule
+SRNet v2                                  & --    & --    & 0,31  & --    & --    \\
+B0, 14k groupes, Pillow, 10 époques       & 0,807 & 0,733 & 0,530 & 0,675 & 0,506 \\
+B0, 14k groupes, DCT, 10 époques          & 0,809 & 0,734 & 0,532 & 0,678 & 0,505 \\
+B0 pleine résolution, 14k, 3 époques      & 0,807 & 0,732 & 0,530 & 0,676 & 0,518 \\
+B0, 40k groupes, DCT, 4 époques           & 0,812 & 0,738 & 0,536 & 0,681 & 0,506 \\
+B0, 40k groupes, lots en paires           & 0,130 & 0,507 & 0,288 & --    & --    \\
+Combinaison de 3 B0                       & 0,818 & 0,746 & 0,549 & 0,689 & 0,511 \\
+B2, 40k groupes, DCT, 4 époques           & 0,822 & 0,752 & 0,557 & 0,692 & 0,516 \\
+\textbf{B2 + moyenne sur 8 orientations}  & \textbf{0,826} & \textbf{0,757} & \textbf{0,562} & \textbf{0,694} & 0,517 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{courbes_apprentissage.png}
+\caption{AUC pondérée de validation au fil des époques. Plus de données (vert) et un modèle plus
+grand (violet) font progresser le plafond ; le décodage sans arrondi (orange) ne change rien.}
+\label{fig:courbes}
+\end{figure}
+
+%=====================================================================
+\section{Évaluation finale sur le test interne}
+%=====================================================================
+
+\subsection{Configuration retenue}
+
+Toutes les décisions ont été prises sur la validation, puis appliquées une seule fois au test :
+\begin{itemize}[nosep]
+  \item modèle : EfficientNet-B2, entraîné sur 40\,000 groupes, 4\textsuperscript{e} époque ;
+  \item décodage DCT sans arrondi, moyenne sur 8 orientations ;
+  \item seuil binaire : \textbf{0,756}, choisi sur la validation pour maximiser l'accuracy équilibrée.
+        Au seuil naïf de 0,5, le modèle répond « message » à presque toutes les images.
+\end{itemize}
+
+\subsection{Résultats}
+
+\begin{table}[H]
+\centering
+\caption{Tâche binaire (Cover contre Stego), test interne de 12\,000 images.}
+\label{tab:test-bin}
+\begin{tabular}{lc}
+\toprule
+Métrique & Valeur \\
+\midrule
+AUC pondérée ALASKA2           & \textbf{0,829} \\
+AUC                            & \textbf{0,761} \\
+Accuracy équilibrée            & \textbf{0,698} \\
+Accuracy (1 originale pour 3 images avec message) & 0,601 \\
+Precision (Stego)              & 0,934 \\
+Recall (Stego)                 & 0,503 \\
+F1 (Stego)                     & 0,654 \\
+F1 macro                       & 0,591 \\
+Recall (Cover)                 & 0,893 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Tâche à 4 classes, test interne.}
+\label{tab:test-4}
+\begin{tabular}{lccc}
+\toprule
+Classe & Precision & Recall & F1 \\
+\midrule
+Cover     & 0,411 & 0,506 & 0,454 \\
+JMiPOD    & 0,656 & 0,742 & 0,696 \\
+J-UNIWARD & 0,436 & 0,238 & 0,308 \\
+UERD      & 0,718 & 0,783 & 0,749 \\
+\midrule
+\multicolumn{4}{l}{Accuracy : \textbf{0,567} \quad F1 macro : \textbf{0,552}} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Les AUC « Cover contre chaque algorithme » sont de 0,891 pour UERD, 0,874 pour JMiPOD et 0,519
+pour J-UNIWARD. Les résultats du test sont très proches de ceux de la validation (AUC pondérée
+0,829 contre 0,826) : le modèle généralise correctement.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.78\textwidth]{confusion_4classes.png}
+\caption{Matrice de confusion à 4 classes (test interne). UERD et JMiPOD sont bien reconnus ;
+45\,\% des images J-UNIWARD sont classées comme originales.}
+\label{fig:cm4}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.6\textwidth]{confusion_binaire.png}
+\caption{Matrice de confusion binaire au seuil de 0,756. Le modèle est fiable lorsqu'il signale
+un message (10,7\,\% de fausses alertes) mais ne détecte qu'environ la moitié des images avec
+message, celles qui lui échappent étant surtout des images J-UNIWARD.}
+\label{fig:cm2}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{minipage}{0.49\textwidth}
+  \centering
+  \includegraphics[width=\textwidth]{roc_binaire.png}
+\end{minipage}\hfill
+\begin{minipage}{0.49\textwidth}
+  \centering
+  \includegraphics[width=\textwidth]{roc_par_algorithme.png}
+\end{minipage}
+\caption{Courbes ROC sur le test interne. À gauche, la tâche binaire : la courbe monte très
+vite au début (environ 38\,\% des images avec message détectées presque sans fausse alerte).
+À droite, chaque algorithme contre les images originales : la courbe de J-UNIWARD se confond
+avec la diagonale du hasard.}
+\label{fig:roc}
+\end{figure}
+
+%=====================================================================
+\section{Discussion}
+%=====================================================================
+
+\paragraph{Ce qui a fonctionné.} Un réseau préentraîné sur ImageNet plutôt qu'un réseau entraîné
+de zéro, des lots formés de photographies différentes, davantage de données, un modèle plus grand
+et la moyenne sur 8 orientations. Ensemble, ces choix font passer l'AUC pondérée de la valeur du
+hasard à 0,829 sur le test.
+
+\paragraph{Ce qui n'a pas fonctionné.} Le décodage sans arrondi et la pleine résolution n'ont pas
+permis de détecter J-UNIWARD ; les lots en paires ont échoué à cause de BatchNorm.
+
+\paragraph{BatchNorm, une leçon récurrente.} Deux expériences (SRNet v2 et les lots en paires) ont
+échoué pour la même raison : dès qu'un lot contient plusieurs versions d'une même photographie,
+les statistiques de BatchNorm permettent au réseau de comparer les images entre elles pendant
+l'entraînement, ce qui est impossible lors de la prédiction.
+
+\paragraph{Limite principale : J-UNIWARD.} J-UNIWARD n'est pas détecté (AUC 0,52), alors qu'il
+modifie autant de coefficients qu'UERD. C'est la principale cause d'erreur : il plafonne l'accuracy
+à 4 classes vers 57\,\% et le recall binaire vers 50\,\%.
+
+\paragraph{Comparaison avec la littérature.} Les meilleurs EfficientNet publiés sur ALASKA2
+atteignent une AUC pondérée de 0,90 à 0,93 sur le test Kaggle. Ces scores ont été obtenus avec
+les 75\,000 groupes, des modèles plus grands (B4 à B7) en pleine résolution, plusieurs GPU de
+calcul et des combinaisons de modèles. Nos chiffres, obtenus sur une seule carte de 6~Go et sur un
+test interne, ne sont pas directement comparables.
+
+%=====================================================================
+\section{Conclusion et perspectives}
+%=====================================================================
+
+Partant d'un SRNet qui ne dépassait pas le hasard, nous avons obtenu un détecteur fondé sur
+EfficientNet-B2 qui atteint une AUC pondérée de 0,829 et une accuracy binaire équilibrée de
+0,698 sur un test interne jamais utilisé auparavant. Il détecte efficacement UERD et JMiPOD,
+mais pas J-UNIWARD.
+
+Pistes pour la suite :
+\begin{itemize}[nosep]
+  \item soumettre les prédictions sur \texttt{data/Test} à Kaggle pour obtenir un score officiel ;
+  \item reprendre les lots en paires en figeant les statistiques de BatchNorm, à partir du modèle B2 ;
+  \item donner directement les coefficients DCT en entrée du réseau, là où les modifications de
+        J-UNIWARD sont visibles ;
+  \item utiliser l'ensemble des 75\,000 groupes, entraîner plus longtemps et essayer des modèles
+        plus grands si le matériel le permet.
+\end{itemize}
+
+%=====================================================================
+\appendix
+\section{Reproduction}
+%=====================================================================
+
+\begin{table}[H]
+\centering
+\caption{Principaux scripts du projet.}
+\begin{tabular}{ll}
+\toprule
+Fichier & Rôle \\
+\midrule
+\texttt{audit\_dataset.py}       & Audit des images \\
+\texttt{split\_20k\_dataset.py}  & Découpage principal en 20\,000 groupes \\
+\texttt{make\_train\_40k.py}     & Entraînement étendu à 40\,000 groupes \\
+\texttt{jpeg\_decode.py}         & Décodage DCT sans arrondi \\
+\texttt{train\_efficientnet.py}  & Entraînement (options de modèle, décodage, lots, résolution) \\
+\texttt{analyze\_efficientnet.py}& Analyse par algorithme et par qualité JPEG \\
+\texttt{evaluate\_full.py}       & Évaluation complète, moyenne sur 8 orientations \\
+\texttt{combine\_probs.py}       & Comparaison des combinaisons de modèles \\
+\texttt{final\_test\_report.py}  & Évaluation finale, matrices de confusion, courbes ROC \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Entraînement du modèle final :
+\begin{verbatim}
+python -u train_efficientnet.py --model efficientnet_b2 --decoder dct --epochs 4
+       --train-csv splits/train-40k/images.csv --output-dir runs/effnet-b2-40k
+\end{verbatim}
+
+Évaluation finale sur le test interne :
+\begin{verbatim}
+python -u final_test_report.py --checkpoint runs/effnet-b2-40k/best.pt --tta 8
+       --threshold 0.7555624842643738 --output-dir reports/test
+\end{verbatim}
+
+%=====================================================================
+\section*{Références}
+%=====================================================================
+
+\begin{itemize}[nosep]
+  \item M.~Boroumand, M.~Chen, J.~Fridrich, \emph{Deep Residual Network for Steganalysis of Digital
+        Images}, IEEE TIFS, 2019. DOI~10.1109/TIFS.2018.2871749.
+  \item Y.~Yousfi, J.~Butora, E.~Khvedchenya, J.~Fridrich, \emph{ImageNet Pre-trained CNNs for JPEG
+        Steganalysis}, IEEE WIFS, 2020.
+  \item Y.~Yousfi, J.~Butora, J.~Fridrich, C.~Fuji Tsang, \emph{Improving EfficientNet for JPEG
+        Steganalysis}, ACM IH\&MMSec, 2021.
+  \item Compétition Kaggle \emph{ALASKA2 Image Steganalysis}, 2020.
+        \url{https://www.kaggle.com/c/alaska2-image-steganalysis}
+  \item Solution de l'équipe ABBA McCandless (licence MIT).
+        \url{https://github.com/BloodAxe/Kaggle-2020-Alaska2}
+  \item Bibliothèque \texttt{jpeglib}. \url{https://pypi.org/project/jpeglib}
+\end{itemize}
+
+\end{document}

@@ -1,0 +1,8 @@
+{
+  "base": "splits/dataset-20k",
+  "seed": 42,
+  "groups": 40000,
+  "from_base_train": 14000,
+  "added_unused_groups": 26000,
+  "validation_and_test": "unchanged, from base; no overlap with this file"
+}

@@ -1,0 +1,105 @@
+{
+  "checkpoint": "runs/effnet-b0-dct-01/best.pt",
+  "epoch": 9,
+  "classes": [
+    "Cover",
+    "JMiPOD",
+    "JUNIWARD",
+    "UERD"
+  ],
+  "confusion_rows_true_columns_predicted": [
+    [
+      877,
+      669,
+      1130,
+      324
+    ],
+    [
+      424,
+      2082,
+      335,
+      159
+    ],
+    [
+      810,
+      687,
+      1189,
+      314
+    ],
+    [
+      205,
+      216,
+      339,
+      2240
+    ]
+  ],
+  "binary_all": {
+    "auc": 0.7343689074074073,
+    "weighted_auc": 0.8085217460317461,
+    "images": 12000
+  },
+  "cover_vs_each_method": {
+    "JMiPOD": {
+      "auc": 0.8134404999999999,
+      "weighted_auc": 0.8660961507936507,
+      "images": 6000
+    },
+    "JUNIWARD": {
+      "auc": 0.5048282777777777,
+      "weighted_auc": 0.5907021825396825,
+      "images": 6000
+    },
+    "UERD": {
+      "auc": 0.8848379444444445,
+      "weighted_auc": 0.9177413888888889,
+      "images": 6000
+    }
+  },
+  "by_quality": {
+    "QF75": {
+      "auc": 0.7871223741442482,
+      "weighted_auc": 0.847923205602886,
+      "images": 3816,
+      "accuracy_4class": 0.6239517819706499,
+      "cover_vs_each_method": {
+        "JMiPOD": 0.9542909914780094,
+        "JUNIWARD": 0.5081775290182791,
+        "UERD": 0.8988986019364565
+      }
+    },
+    "QF90": {
+      "auc": 0.7431377638653549,
+      "weighted_auc": 0.8149290872628363,
+      "images": 4072,
+      "accuracy_4class": 0.5547642436149313,
+      "cover_vs_each_method": {
+        "JMiPOD": 0.8358606960757446,
+        "JUNIWARD": 0.5027250165006311,
+        "UERD": 0.8908275790196889
+      }
+    },
+    "QF95": {
+      "auc": 0.650409323633464,
+      "weighted_auc": 0.737197365736405,
+      "images": 4112,
+      "accuracy_4class": 0.42509727626459143,
+      "cover_vs_each_method": {
+        "JMiPOD": 0.5455731729473572,
+        "JUNIWARD": 0.5061933185967993,
+        "UERD": 0.8994614793562355
+      }
+    }
+  },
+  "mean_stego_score_by_class": {
+    "Cover": 0.6672435998916626,
+    "JMiPOD": 0.8287866115570068,
+    "JUNIWARD": 0.6690495014190674,
+    "UERD": 0.8875641822814941
+  },
+  "youden_threshold": {
+    "threshold": 0.7563256621360779,
+    "recall_stego": 0.47355555555555556,
+    "recall_cover": 0.8833333333333333,
+    "balanced_accuracy": 0.6784444444444444
+  }
+}

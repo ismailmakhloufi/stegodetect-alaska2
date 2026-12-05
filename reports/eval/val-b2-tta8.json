@@ -1,0 +1,62 @@
+{
+  "checkpoints": [
+    "runs/effnet-b2-40k/best.pt"
+  ],
+  "csv": "splits/dataset-20k/validation/images.csv",
+  "tta": 8,
+  "images": 12000,
+  "accuracy_4class": 0.5615,
+  "per_class_recall_4class": {
+    "Cover": 0.488,
+    "JMiPOD": 0.727,
+    "JUNIWARD": 0.252,
+    "UERD": 0.779
+  },
+  "confusion_rows_true_columns_predicted": [
+    [
+      1464,
+      497,
+      686,
+      353
+    ],
+    [
+      530,
+      2181,
+      128,
+      161
+    ],
+    [
+      1305,
+      596,
+      756,
+      343
+    ],
+    [
+      327,
+      131,
+      205,
+      2337
+    ]
+  ],
+  "auc": 0.7565667222222221,
+  "weighted_auc_kaggle": 0.8255835582010582,
+  "cover_vs_each_method_auc": {
+    "JMiPOD": 0.8647279999999999,
+    "JUNIWARD": 0.5164681666666666,
+    "UERD": 0.888504
+  },
+  "binary_threshold_0.5": {
+    "threshold": 0.5,
+    "accuracy_unbalanced_1cover_3stego": 0.7535,
+    "balanced_accuracy": 0.517888888888889,
+    "recall_stego": 0.9891111111111112,
+    "recall_cover": 0.04666666666666667
+  },
+  "binary_threshold_optimal_here": {
+    "threshold": 0.7555624842643738,
+    "accuracy_unbalanced_1cover_3stego": 0.5946666666666667,
+    "balanced_accuracy": 0.6944444444444444,
+    "recall_stego": 0.4948888888888889,
+    "recall_cover": 0.894
+  }
+}
